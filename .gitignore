@@ -1,0 +1,20 @@
+# Cache interno e arquivos temporários da Godot 4
+.godot/
+
+# Pastas de exportação e builds
+/android/
+/Builds/
+/builds/
+/export/
+
+# Binários compilados caso sejam exportados na raiz
+*.exe
+*.pck
+*.zip
+*.apk
+*.aab
+*.dmg
+
+# Arquivos de sistema operacional
+.DS_Store
+Thumbs.db

@@ -1,0 +1,234 @@
+[gd_scene format=3 uid="uid://g7f68ialvjmk"]
+
+[ext_resource type="PackedScene" uid="uid://ce24j41bw8n6v" path="res://Scenes/sword.tscn" id="1_v0iea"]
+[ext_resource type="Texture2D" uid="uid://dtlc0w8ekuc5j" path="res://life_bar_under.png" id="2_vgqql"]
+[ext_resource type="Texture2D" uid="uid://ca67ncnkv8g8i" path="res://life_bar_over.png" id="3_fkybt"]
+[ext_resource type="Texture2D" uid="uid://d17gfsxeqe4hs" path="res://life_bar.png" id="4_x3wgy"]
+
+[sub_resource type="GDScript" id="GDScript_riqys"]
+resource_name = "player"
+script/source = "extends CharacterBody3D
+
+var SPEED = 5
+const JUMP_VELOCITY = 4.5
+const SENSITIVITY = 0.003
+
+@onready var head: Node3D = $Head
+@onready var camera: Camera3D = $Head/Camera3D
+@onready var ray_cast_3d: RayCast3D = %RayCast3D
+@onready var sword: Node3D = %Sword
+@onready var texture_progress_bar: TextureProgressBar = $Control/TextureProgressBar
+@export var vida_maxima: int = 100
+@export var tempo_para_regenerar: float = 4.0
+@export var taxa_regeneracao: float = 10.0
+
+var vida_atual: float = 100
+var invulneravel: bool = false
+var timer_sem_dano: float = 0.0
+
+func _ready() -> void:
+	vida_atual = float(vida_maxima)
+	texture_progress_bar.max_value = vida_maxima
+	texture_progress_bar.value = vida_atual
+	# Captura o mouse no centro da tela e o oculta
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	set_sword_damage(NewAutoloadScript.upgrade_index)
+	set_player_speed(NewAutoloadScript.speed_index)
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Move a câmera com o movimento do mouse
+	if event is InputEventMouseMotion:
+		head.rotate_y(-event.relative.x * SENSITIVITY)
+		camera.rotate_x(-event.relative.y * SENSITIVITY)
+		# Limita a rotação vertical da câmera para não virar de cabeça para baixo
+		camera.rotation.clampf(-PI / 2, PI / 2)
+		camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-90), deg_to_rad(90))
+
+	# Libera o mouse se apertar ESC
+	if event.is_action_pressed(\"ui_cancel\"):
+		if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+		else:
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+func _process(delta: float) -> void:
+	if NewAutoloadScript.jogo_encerrado or vida_atual <= 0:
+		return
+		
+	# Só regenera se a vida estiver incompleta
+	if vida_atual < float(vida_maxima):
+		if _esta_seguro():
+			timer_sem_dano += delta
+			if timer_sem_dano >= tempo_para_regenerar:
+				vida_atual = min(float(vida_maxima), vida_atual + (taxa_regeneracao * delta))
+				atualizar_hud_vida()
+		else:
+			# Se ainda houver inimigo perseguindo, reseta o contador de segurança
+			timer_sem_dano = 0.0
+
+func _esta_seguro() -> bool:
+	# Verifica se algum inimigo no grupo \"inimigos\" está atualmente perseguindo o jogador
+	for inimigo in get_tree().get_nodes_in_group(\"enemy\"):
+		if is_instance_valid(inimigo) and \"perseguindo\" in inimigo and inimigo.perseguindo:
+			return false
+	return true
+
+func _physics_process(delta: float) -> void:
+	# Adiciona a gravidade
+	if not is_on_floor():
+		velocity += get_gravity() * delta
+
+	# Controla o pulo
+	if Input.is_action_just_pressed(\"ui_accept\") and is_on_floor():
+		velocity.y = JUMP_VELOCITY
+
+	# Pega a direção do movimento baseada na rotação da cabeça/jogador
+	var input_dir := Input.get_vector(\"left\", \"right\", \"up\", \"down\")
+	var direction := (head.transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+	if direction:
+		velocity.x = direction.x * SPEED
+		velocity.z = direction.z * SPEED
+	else:
+		velocity.x = move_toward(velocity.x, 0, SPEED)
+		velocity.z = move_toward(velocity.z, 0, SPEED)
+
+	move_and_slide()
+	#get_collider()
+
+#func get_collider():
+	#if not ray_cast_3d.is_colliding(): 
+		#return
+		#
+	#var obj = ray_cast_3d.get_collider()
+	#
+	#if is_instance_valid(obj) and obj.is_in_group('enemy'):
+		#if Input.is_action_just_pressed(\"attack\"):
+			#await sword.attack()
+			#
+			#if is_instance_valid(obj) and obj.has_method(\"take_damage\"):
+				#obj.take_damage(sword.damage)
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed(\"attack\"):
+		_realizar_ataque()
+
+func receber_dano(quantidade: int) -> void:
+	if invulneravel or NewAutoloadScript.jogo_encerrado:
+		return
+		
+	vida_atual = max(0, vida_atual - float(quantidade))
+	timer_sem_dano = 0.0
+	print(\"Vida do jogador: \", int(vida_atual), \"/\", vida_maxima)
+	
+	# Atualiza barra de vida no HUD se houver sinal ou referência
+	atualizar_hud_vida()
+	
+	if vida_atual <= 0:
+		NewAutoloadScript.acionar_derrota()
+		return
+		
+	# 1 segundo de invulnerabilidade para evitar morte instantânea
+	invulneravel = true
+	await get_tree().create_timer(1.0).timeout
+	invulneravel = false
+
+func _realizar_ataque() -> void:
+	if not is_instance_valid(sword):
+		return
+		
+	# Executa a animação da espada
+	await sword.attack()
+	
+	# Verifica se acertou algum inimigo no RayCast
+	if ray_cast_3d and ray_cast_3d.is_colliding():
+		var obj = ray_cast_3d.get_collider()
+		if is_instance_valid(obj) and obj.is_in_group(\"enemy\"):
+			if obj.has_method(\"take_damage\"):
+				obj.take_damage(sword.damage)
+
+func atualizar_hud_vida() -> void:
+	texture_progress_bar.value = vida_atual
+
+func set_sword_damage(index: int) -> void:
+	var lista_damages: Array = NewAutoloadScript.sword_damages
+	
+	if lista_damages.is_empty():
+		return
+		
+	# Limita o índice de 0 a 5
+	var idx_seguro: int = clamp(index, 0, lista_damages.size() - 1)
+	
+	if is_instance_valid(sword):
+		sword.damage = lista_damages[idx_seguro]
+		print(\"[JOGADOR] Dano da espada definido para: \", sword.damage, \" | Nível (Índice): \", idx_seguro)
+
+func set_player_speed(index: int) -> void:
+	var lista_speeds: Array = NewAutoloadScript.speed_values
+	
+	if lista_speeds.is_empty():
+		return
+		
+	# Limita o índice de 0 a 5
+	var idx_seguro: int = clamp(index, 0, lista_speeds.size() - 1)
+	
+	if is_instance_valid(sword):
+		self.SPEED = lista_speeds[idx_seguro]
+		print(\"[JOGADOR] Velocidade do player definido para: \", self.SPEED, \" | Nível (Índice): \", idx_seguro)
+"
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_bhunq"]
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_bhunq"]
+
+[node name="Player" type="CharacterBody3D" unique_id=2100205427 groups=["player"]]
+script = SubResource("GDScript_riqys")
+
+[node name="Head" type="Node3D" parent="." unique_id=1424440270]
+
+[node name="Camera3D" type="Camera3D" parent="Head" unique_id=607469089]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, -0.3)
+
+[node name="Arm" type="Node3D" parent="Head/Camera3D" unique_id=1001222773]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, 0.3)
+
+[node name="Sword" parent="Head/Camera3D/Arm" unique_id=1162533619 instance=ExtResource("1_v0iea")]
+unique_name_in_owner = true
+transform = Transform3D(0.11721932, 0, 0.27615148, 0, 0.3, 0, -0.27615148, 0, 0.11721932, 0.52001476, 0.19378686, -0.95245004)
+
+[node name="RayCast3D" type="RayCast3D" parent="Head/Camera3D/Arm" unique_id=11643282]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0, -0.4805852)
+target_position = Vector3(0, 2, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1892114543]
+shape = SubResource("CapsuleShape3D_bhunq")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=2019210736]
+mesh = SubResource("CapsuleMesh_bhunq")
+
+[node name="Control" type="Control" parent="." unique_id=1259519385]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TextureProgressBar" type="TextureProgressBar" parent="Control" unique_id=57353627]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -328.0
+offset_top = -160.0
+offset_right = -296.0
+offset_bottom = -128.0
+grow_horizontal = 2
+grow_vertical = 0
+scale = Vector2(20, 8)
+texture_under = ExtResource("2_vgqql")
+texture_over = ExtResource("3_fkybt")
+texture_progress = ExtResource("4_x3wgy")

@@ -1,0 +1,271 @@
+[gd_scene format=3 uid="uid://cii8chc3erq3o"]
+
+[ext_resource type="Texture2D" uid="uid://cinuytsgw502j" path="res://missions_board.png" id="1_vhhpa"]
+
+[sub_resource type="GDScript" id="GDScript_vhhpa"]
+resource_name = "missions_board"
+script/source = "extends Sprite3D
+
+@onready var mission_track_ui: Control = $MissionTrack
+@onready var board_ui: Control = $Control
+@onready var sprite_3d: Sprite3D = $Sprite3D
+@onready var label_progress: Label = $MissionTrack/HBoxContainer/Label
+@onready var progress_bar: ProgressBar = $MissionTrack/HBoxContainer/ProgressBar
+@onready var label_descricao: Label = $MissionTrack/Label
+@onready var control: Control = $Control
+
+# Defina os patamares da missão e as recompensas correspondentes
+@export var etapas_objetivos: Array[int] = [5, 10, 15, 20]
+@export var etapas_recompensas: Array[int] = [10, 25, 45, 75]
+
+var can_interact: bool = false
+var etapa_atual: int = 0
+var inimigos_mortos: int = 0
+var missao_ativa: bool = false
+var todas_concluidas: bool = false
+
+func _ready() -> void:
+	sprite_3d.visible = false
+	board_ui.visible = false
+	mission_track_ui.visible = false
+	
+	_configurar_etapa_atual()
+	
+	if not NewAutoloadScript.inimigo_morto.is_connected(_on_inimigo_morto):
+		NewAutoloadScript.inimigo_morto.connect(_on_inimigo_morto)
+
+func _on_area_3d_body_entered(body: Node3D) -> void:
+	if body.is_in_group(\"player\"):
+		sprite_3d.visible = true
+		can_interact = true
+
+func _on_area_3d_body_exited(body: Node3D) -> void:
+	if body.is_in_group(\"player\"):
+		sprite_3d.visible = false
+		can_interact = false
+		board_ui.visible = false
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if can_interact:
+		if event.is_action_pressed(\"interact\") and not todas_concluidas:
+			board_ui.visible = true
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+		if event.is_action_pressed(\"ui_cancel\") and board_ui.visible:
+			board_ui.visible = false
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+func _on_button_pressed() -> void:
+	if todas_concluidas:
+		return
+		
+	board_ui.visible = false
+	mission_track_ui.visible = true
+	missao_ativa = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	_atualizar_ui_missao()
+
+func _on_inimigo_morto(_chave_inimigo: String) -> void:
+	if not missao_ativa or todas_concluidas:
+		return
+		
+	var objetivo_atual: int = etapas_objetivos[etapa_atual]
+	inimigos_mortos += 1
+	
+	if inimigos_mortos >= objetivo_atual:
+		_concluir_etapa()
+	else:
+		_atualizar_ui_missao()
+
+func _concluir_etapa() -> void:
+	# 1. Entrega a recompensa em cristais
+	var recompensa: int = etapas_recompensas[etapa_atual]
+	if NewAutoloadScript.inventario:
+		NewAutoloadScript.inventario.adicionar_item(\"Cristal\", recompensa)
+		print(\"[MISSÃO] Etapa \", etapa_atual + 1, \" concluída! +\", recompensa, \" Cristais.\")
+	
+	# 2. Avança para a próxima etapa ou encerra
+	etapa_atual += 1
+	inimigos_mortos = 0 # Reseta a contagem para a próxima meta (ou remova esta linha para contagem acumulativa)
+	
+	if etapa_atual < etapas_objetivos.size():
+		_configurar_etapa_atual()
+	else:
+		todas_concluidas = true
+		missao_ativa = false
+		progress_bar.value = progress_bar.max_value
+		# Dispara a tela de vitória
+		NewAutoloadScript.acionar_vitoria()
+
+func _configurar_etapa_atual() -> void:
+	if etapa_atual < etapas_objetivos.size():
+		progress_bar.max_value = etapas_objetivos[etapa_atual]
+		_atualizar_ui_missao()
+
+func _atualizar_ui_missao() -> void:
+	var objetivo_atual: int = etapas_objetivos[etapa_atual]
+	var recompensa_atual: int = etapas_recompensas[etapa_atual]
+	progress_bar.value = inimigos_mortos
+	label_descricao.text = \"Mission %d: Kill %d slimes\\n (+%d Cristais)\" % [etapa_atual+1, objetivo_atual, recompensa_atual]
+	label_progress.text = \"%d / %d\" % [inimigos_mortos, objetivo_atual]
+"
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_riqys"]
+size = Vector3(0.55566406, 0.56030273, 0.3630371)
+
+[sub_resource type="ViewportTexture" id="ViewportTexture_vhhpa"]
+viewport_path = NodePath("Sprite3D/SubViewport")
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bhunq"]
+size = Vector3(0.63560486, 0.5432434, 0.15930176)
+
+[node name="MissionsBoard" type="Sprite3D" unique_id=1093418160]
+texture_filter = 0
+texture = ExtResource("1_vhhpa")
+script = SubResource("GDScript_vhhpa")
+
+[node name="Area3D" type="Area3D" parent="." unique_id=20442003]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Area3D" unique_id=1360069729]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.025878906, -0.036743164, 0.14294434)
+shape = SubResource("BoxShape3D_riqys")
+
+[node name="Sprite3D" type="Sprite3D" parent="." unique_id=15388719]
+transform = Transform3D(0.2, 0, 0, 0, 0.2, 0, 0, 0, 0.2, 0, 0.037507653, 0.017515063)
+texture_filter = 2
+texture = SubResource("ViewportTexture_vhhpa")
+
+[node name="SubViewport" type="SubViewport" parent="Sprite3D" unique_id=1886790641]
+transparent_bg = true
+size = Vector2i(168, 32)
+
+[node name="Button" type="Button" parent="Sprite3D/SubViewport" unique_id=291168578]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 20
+text = "See Missions[E]"
+
+[node name="StaticBody3D" type="StaticBody3D" parent="." unique_id=1348035527]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="StaticBody3D" unique_id=851520900]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.00037384033, -0.042160034, 0.02911377)
+shape = SubResource("BoxShape3D_bhunq")
+
+[node name="Control" type="Control" parent="." unique_id=109260681]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ColorRect" type="ColorRect" parent="Control" unique_id=1422547953]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 140.0
+offset_top = 49.0
+offset_right = -142.0
+offset_bottom = -47.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.39215687)
+
+[node name="VBoxContainer" type="VBoxContainer" parent="Control/ColorRect" unique_id=698111584]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 74.0
+offset_top = 68.0
+offset_right = -80.0
+offset_bottom = -108.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="HBoxContainer" type="HBoxContainer" parent="Control/ColorRect/VBoxContainer" unique_id=1517172094]
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+
+[node name="ColorRect" type="ColorRect" parent="Control/ColorRect/VBoxContainer/HBoxContainer" unique_id=1651670036]
+custom_minimum_size = Vector2(130, 135)
+layout_mode = 2
+color = Color(1, 0.88123536, 0.55487573, 1)
+
+[node name="VBoxContainer" type="VBoxContainer" parent="Control/ColorRect/VBoxContainer/HBoxContainer/ColorRect" unique_id=467340648]
+layout_mode = 0
+offset_left = 3.0
+offset_top = 8.0
+offset_right = 126.0
+offset_bottom = 128.0
+theme_override_constants/separation = 40
+
+[node name="Label" type="Label" parent="Control/ColorRect/VBoxContainer/HBoxContainer/ColorRect/VBoxContainer" unique_id=1580673473]
+layout_mode = 2
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+text = "Mission 1:
+Kill 20 slimes"
+
+[node name="Button" type="Button" parent="Control/ColorRect/VBoxContainer/HBoxContainer/ColorRect/VBoxContainer" unique_id=465102216]
+layout_mode = 2
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+text = "Accept"
+
+[node name="HBoxContainer2" type="HBoxContainer" parent="Control/ColorRect/VBoxContainer" unique_id=1088278357]
+layout_mode = 2
+
+[node name="MissionTrack" type="Control" parent="." unique_id=641877443]
+layout_mode = 3
+anchor_right = 0.017
+offset_left = 6.0
+offset_top = 202.0
+offset_right = 133.416
+offset_bottom = 272.0
+
+[node name="ColorRect" type="ColorRect" parent="MissionTrack" unique_id=1704128457]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -6.0
+offset_right = 47.0
+offset_bottom = 2.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.58431375)
+
+[node name="Label" type="Label" parent="MissionTrack" unique_id=1126776865]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 5.0
+offset_right = 106.0
+offset_bottom = 54.0
+text = "Mission 1:
+Kill 5 slimes"
+
+[node name="HBoxContainer" type="HBoxContainer" parent="MissionTrack" unique_id=1251890218]
+layout_mode = 0
+offset_left = -6.0
+offset_top = 48.0
+offset_right = 194.0
+offset_bottom = 71.0
+alignment = 1
+
+[node name="ProgressBar" type="ProgressBar" parent="MissionTrack/HBoxContainer" unique_id=2118844959]
+custom_minimum_size = Vector2(140, 10)
+layout_mode = 2
+offset_transform_enabled = true
+offset_transform_position = Vector2(0, 8)
+show_percentage = false
+
+[node name="Label" type="Label" parent="MissionTrack/HBoxContainer" unique_id=844047299]
+layout_mode = 2
+text = "20 / 20"
+
+[connection signal="body_entered" from="Area3D" to="." method="_on_area_3d_body_entered"]
+[connection signal="body_exited" from="Area3D" to="." method="_on_area_3d_body_exited"]
+[connection signal="pressed" from="Control/ColorRect/VBoxContainer/HBoxContainer/ColorRect/VBoxContainer/Button" to="." method="_on_button_pressed"]

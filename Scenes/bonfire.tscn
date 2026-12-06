@@ -1,0 +1,65 @@
+[gd_scene format=3 uid="uid://g3xqviq81tkn"]
+
+[ext_resource type="Texture2D" uid="uid://csinsmpd7ymh1" path="res://bonfire.png" id="1_hrerk"]
+
+[sub_resource type="GDScript" id="GDScript_hrerk"]
+resource_name = "bonfire"
+script/source = "extends Sprite3D
+
+@onready var save_game_label: Sprite3D = $Sprite3D
+
+func _ready() -> void:
+	save_game_label.visible = false
+
+
+func _on_area_3d_body_entered(body) -> void:
+	if body.is_in_group(\"player\"):
+		save_game_label.visible = true
+		NewAutoloadScript.can_save = true
+
+
+
+func _on_area_3d_body_exited(body) -> void:
+	if body.is_in_group(\"player\"):
+		save_game_label.visible = false
+		NewAutoloadScript.can_save = false
+"
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_bhunq"]
+radius = 0.3
+
+[sub_resource type="ViewportTexture" id="ViewportTexture_hrerk"]
+viewport_path = NodePath("Sprite3D/SubViewport")
+
+[node name="Bonfire" type="Sprite3D" unique_id=534456868]
+billboard = 1
+texture_filter = 0
+texture = ExtResource("1_hrerk")
+script = SubResource("GDScript_hrerk")
+
+[node name="Area3D" type="Area3D" parent="." unique_id=1099781960]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Area3D" unique_id=256615863]
+shape = SubResource("SphereShape3D_bhunq")
+
+[node name="Sprite3D" type="Sprite3D" parent="." unique_id=1697271409]
+transform = Transform3D(0.2, 0, 0, 0, 0.2, 0, 0, 0, 0.2, 0, 0.18975699, 0)
+billboard = 1
+texture_filter = 2
+texture = SubResource("ViewportTexture_hrerk")
+
+[node name="SubViewport" type="SubViewport" parent="Sprite3D" unique_id=1191539216]
+transparent_bg = true
+size = Vector2i(168, 32)
+
+[node name="Button" type="Button" parent="Sprite3D/SubViewport" unique_id=435981174]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 20
+text = "Save Game [F4]"
+
+[connection signal="body_entered" from="Area3D" to="." method="_on_area_3d_body_entered"]
+[connection signal="body_exited" from="Area3D" to="." method="_on_area_3d_body_exited"]

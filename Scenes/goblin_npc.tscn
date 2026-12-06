@@ -1,0 +1,342 @@
+[gd_scene format=3 uid="uid://bjd8ql448hfiw"]
+
+[ext_resource type="Texture2D" uid="uid://dqco41vsu7aqp" path="res://goblin.png" id="1_pul7i"]
+
+[sub_resource type="GDScript" id="GDScript_pul7i"]
+resource_name = "goblin_npc"
+script/source = "extends Node3D
+
+@onready var npc_ui: Control = $Control
+@onready var interact_label: Sprite3D = $Sprite3D2
+@onready var upgrade_ui: Control = $UpgradeUI
+
+@onready var weapon_name: Label = $UpgradeUI/VBoxContainer/HBoxContainer/VBoxContainer/WeaponName
+@onready var weapon_price: Label = $UpgradeUI/VBoxContainer/HBoxContainer/VBoxContainer/WeaponPrice
+@onready var upgrade_button: Button = $UpgradeUI/VBoxContainer/HBoxContainer/UpgradeButton
+@onready var sword_progress_bar: ProgressBar = $UpgradeUI/VBoxContainer/ProgressBar
+
+@onready var upgrade_name: Label = $UpgradeUI/VBoxContainer2/HBoxContainer/VBoxContainer/UpgradeName
+@onready var upgrade_price: Label = $UpgradeUI/VBoxContainer2/HBoxContainer/VBoxContainer/UpgradePrice
+@onready var upgrade_button2: Button = $UpgradeUI/VBoxContainer2/HBoxContainer/UpgradeButton
+@onready var upgrade_progress_bar: ProgressBar = $UpgradeUI/VBoxContainer2/ProgressBar
+
+var can_interact: bool = false
+var is_npc_ui_visible: bool = false
+var upgrade_mode: bool = false
+var upgrade_cost: int = 0
+var speed_upgrade_cost: int = 0
+
+func _ready() -> void:
+	interact_label.visible = false
+	npc_ui.visible = false
+	upgrade_ui.visible = false
+	#upgrade_cost = NewAutoloadScript.current_upgrade
+
+func _on_area_3d_body_entered(body) -> void:
+	if body.is_in_group(\"player\"):
+		interact_label.visible = true
+		can_interact = true
+
+func _on_area_3d_body_exited(body: Node3D) -> void:
+	if body.is_in_group(\"player\"):
+		interact_label.visible = false
+		can_interact = false
+		npc_ui.visible = false
+		upgrade_ui.visible = false
+		is_npc_ui_visible = false
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+func show_npc_ui():
+	is_npc_ui_visible = true
+	npc_ui.visible = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+
+### ---- TO DO LIST ----
+# Implementação do upgrade de speed --
+# Implementação do mural de missões para receber cristais em troca
+# Subir no github
+
+func hid_npc_ui():
+	is_npc_ui_visible = false
+	npc_ui.visible = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+func show_upgrade_ui():
+	upgrade_mode = true
+	upgrade_ui.visible = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	check_upgrade_button()
+	update_upgrade()
+	update_speed_upgrade()
+
+func hid_upgrade_ui():
+	upgrade_mode = false
+	upgrade_ui.visible = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if can_interact:
+		if is_npc_ui_visible:
+			if event.is_action_pressed(\"interact\"):
+				print(\"missao aceita\")
+				hid_npc_ui()
+				show_upgrade_ui()
+				return
+
+		if event.is_action_pressed(\"interact\"):
+			show_npc_ui()
+		if event.is_action_pressed(\"ui_cancel\"):
+			if is_npc_ui_visible:
+				hid_npc_ui()
+			if upgrade_mode:
+				hid_upgrade_ui()
+
+func _on_upgrade_button_pressed() -> void:
+	upgrade_cost = NewAutoloadScript.get_current_upgrade_cost()
+	if upgrade_cost > 0 and NewAutoloadScript.inventario.remover_item(\"Cristal\", upgrade_cost):
+		print(\"Espada melhorada com sucesso!\")
+		NewAutoloadScript.aplicar_upgrade()
+		update_upgrade()
+		update_speed_upgrade()
+
+func _on_upgrade_button2_pressed() -> void:
+	speed_upgrade_cost = NewAutoloadScript.get_current_speed_cost()
+	if speed_upgrade_cost > 0 and NewAutoloadScript.inventario.remover_item(\"Cristal\", speed_upgrade_cost):
+		print(\"Velocidade melhorada com sucesso!\")
+		NewAutoloadScript.aplicar_speed()
+		update_speed_upgrade()
+		update_upgrade()
+
+func update_upgrade():
+	upgrade_cost = NewAutoloadScript.get_current_upgrade_cost()
+
+	# Tratamento para Nível Máximo
+	if upgrade_cost == -1:
+		weapon_price.text = \"Nível Máximo (MAX)\"
+		upgrade_button.disabled = true
+		sword_progress_bar.value = sword_progress_bar.step * NewAutoloadScript.upgrade_index
+		return
+		
+	weapon_price.text = \"Cristais: \" + str(upgrade_cost)
+	sword_progress_bar.value = sword_progress_bar.step * NewAutoloadScript.upgrade_index
+	check_upgrade_button()
+
+func update_speed_upgrade():
+	speed_upgrade_cost = NewAutoloadScript.get_current_speed_cost()
+
+	# Tratamento para Nível Máximo
+	if speed_upgrade_cost == -1:
+		upgrade_price.text = \"Nível Máximo (MAX)\"
+		upgrade_button2.disabled = true
+		upgrade_progress_bar.value = upgrade_progress_bar.step * NewAutoloadScript.speed_index
+		return
+		
+	upgrade_price.text = \"Cristais: \" + str(speed_upgrade_cost)
+	upgrade_progress_bar.value = upgrade_progress_bar.step * NewAutoloadScript.speed_index
+	check_speed_upgrade_button()
+
+func check_upgrade_button():
+	if upgrade_cost == -1:
+		upgrade_button.disabled = true
+		return
+		
+	var cristais_atuais: int = NewAutoloadScript.inventario.obter_quantidade(\"Cristal\")
+	upgrade_button.disabled = (cristais_atuais < upgrade_cost or cristais_atuais <= 0)
+
+func check_speed_upgrade_button():
+	if speed_upgrade_cost == -1:
+		upgrade_button2.disabled = true
+		return
+		
+	var cristais_atuais: int = NewAutoloadScript.inventario.obter_quantidade(\"Cristal\")
+	upgrade_button2.disabled = (cristais_atuais < speed_upgrade_cost or cristais_atuais <= 0)
+"
+
+[sub_resource type="ViewportTexture" id="ViewportTexture_bhunq"]
+viewport_path = NodePath("Sprite3D2/SubViewport")
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_bhunq"]
+radius = 0.4
+
+[node name="GoblinNPC" type="Node3D" unique_id=1949295150]
+script = SubResource("GDScript_pul7i")
+
+[node name="Sprite3D" type="Sprite3D" parent="." unique_id=1702019999]
+billboard = 1
+texture_filter = 0
+texture = ExtResource("1_pul7i")
+
+[node name="Sprite3D2" type="Sprite3D" parent="." unique_id=1907986056]
+transform = Transform3D(0.2, 0, 0, 0, 0.2, 0, 0, 0, 0.2, 0, 0.18975699, 0)
+billboard = 1
+texture_filter = 2
+texture = SubResource("ViewportTexture_bhunq")
+
+[node name="SubViewport" type="SubViewport" parent="Sprite3D2" unique_id=1392549411]
+transparent_bg = true
+size = Vector2i(168, 32)
+
+[node name="Button" type="Button" parent="Sprite3D2/SubViewport" unique_id=699369489]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 20
+text = "Interact [E]"
+
+[node name="Control" type="Control" parent="." unique_id=859691232]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+offset_transform_enabled = true
+offset_transform_position = Vector2(20, 10)
+
+[node name="VBoxContainer" type="VBoxContainer" parent="Control" unique_id=1791452583]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -139.0
+offset_bottom = 2.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="Label" type="Label" parent="Control/VBoxContainer" unique_id=839874155]
+layout_mode = 2
+text = "Hello adventurer	! Do you want to upgrade your equipments?"
+
+[node name="HBoxContainer" type="HBoxContainer" parent="Control/VBoxContainer" unique_id=64203489]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Button" type="Button" parent="Control/VBoxContainer/HBoxContainer" unique_id=1453143102]
+layout_mode = 2
+text = "Exit [ESC]"
+
+[node name="Button2" type="Button" parent="Control/VBoxContainer/HBoxContainer" unique_id=1790992478]
+layout_mode = 2
+text = "Upgrade [E]"
+
+[node name="Area3D" type="Area3D" parent="." unique_id=962351104]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Area3D" unique_id=1910239660]
+shape = SubResource("SphereShape3D_bhunq")
+
+[node name="UpgradeUI" type="Control" parent="." unique_id=833354427]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ColorRect" type="ColorRect" parent="UpgradeUI" unique_id=802453753]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 422.0
+offset_top = 168.0
+offset_right = -439.0
+offset_bottom = -171.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.39215687)
+
+[node name="VBoxContainer" type="VBoxContainer" parent="UpgradeUI" unique_id=1136407490]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -148.5
+offset_top = -149.0
+offset_right = 130.5
+offset_bottom = -48.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Label" type="Label" parent="UpgradeUI/VBoxContainer" unique_id=854703789]
+layout_mode = 2
+text = "Upgrades"
+horizontal_alignment = 1
+
+[node name="HBoxContainer" type="HBoxContainer" parent="UpgradeUI/VBoxContainer" unique_id=1461246980]
+layout_mode = 2
+theme_override_constants/separation = 84
+
+[node name="VBoxContainer" type="VBoxContainer" parent="UpgradeUI/VBoxContainer/HBoxContainer" unique_id=1889591482]
+layout_mode = 2
+
+[node name="WeaponName" type="Label" parent="UpgradeUI/VBoxContainer/HBoxContainer/VBoxContainer" unique_id=1351031723]
+layout_mode = 2
+text = "Sword"
+
+[node name="WeaponPrice" type="Label" parent="UpgradeUI/VBoxContainer/HBoxContainer/VBoxContainer" unique_id=1211325894]
+custom_minimum_size = Vector2(120, 0)
+custom_maximum_size = Vector2(120, -1)
+layout_mode = 2
+text = "Cristals: 00"
+
+[node name="UpgradeButton" type="Button" parent="UpgradeUI/VBoxContainer/HBoxContainer" unique_id=877671480]
+layout_mode = 2
+text = "Upgrade"
+
+[node name="ProgressBar" type="ProgressBar" parent="UpgradeUI/VBoxContainer" unique_id=987638789]
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 2
+step = 20.0
+show_percentage = false
+
+[node name="VBoxContainer2" type="VBoxContainer" parent="UpgradeUI" unique_id=1216767033]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -149.0
+offset_top = -41.0
+offset_right = 130.0
+offset_bottom = 33.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="HBoxContainer" type="HBoxContainer" parent="UpgradeUI/VBoxContainer2" unique_id=1693244874]
+layout_mode = 2
+theme_override_constants/separation = 84
+
+[node name="VBoxContainer" type="VBoxContainer" parent="UpgradeUI/VBoxContainer2/HBoxContainer" unique_id=368589356]
+layout_mode = 2
+
+[node name="UpgradeName" type="Label" parent="UpgradeUI/VBoxContainer2/HBoxContainer/VBoxContainer" unique_id=1830555983]
+layout_mode = 2
+text = "Speed"
+
+[node name="UpgradePrice" type="Label" parent="UpgradeUI/VBoxContainer2/HBoxContainer/VBoxContainer" unique_id=234527045]
+custom_minimum_size = Vector2(120, 0)
+custom_maximum_size = Vector2(120, -1)
+layout_mode = 2
+text = "Cristals: 00"
+
+[node name="UpgradeButton" type="Button" parent="UpgradeUI/VBoxContainer2/HBoxContainer" unique_id=664716672]
+layout_mode = 2
+text = "Upgrade"
+
+[node name="ProgressBar" type="ProgressBar" parent="UpgradeUI/VBoxContainer2" unique_id=2042961061]
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 2
+step = 20.0
+show_percentage = false
+
+[connection signal="body_entered" from="Area3D" to="." method="_on_area_3d_body_entered"]
+[connection signal="body_exited" from="Area3D" to="." method="_on_area_3d_body_exited"]
+[connection signal="pressed" from="UpgradeUI/VBoxContainer/HBoxContainer/UpgradeButton" to="." method="_on_upgrade_button_pressed"]
+[connection signal="pressed" from="UpgradeUI/VBoxContainer2/HBoxContainer/UpgradeButton" to="." method="_on_upgrade_button2_pressed"]
